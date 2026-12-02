@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flappy Bird</title>
+<style>
+:root{
+  --page:#d8ecef; --ink:#23323a; --muted:#52666f; --sky1:#7fd0e8; --sky2:#d9f2f6;
+  --pipe:#3f9a4b; --pipeDark:#2c6e36; --ground:#d9c48a; --groundTop:#7bbf4a; --bird:#f6c342; --beak:#ef7b32;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --page:#101a22; --ink:#e6f0f3; --muted:#9bb0b9; --sky1:#274b66; --sky2:#4d7e94;
+    --pipe:#2f7d3b; --pipeDark:#1f5528; --ground:#8a7a4e; --groundTop:#4f8a31; --bird:#f2bb2c; --beak:#e46e26;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --page:#101a22; --ink:#e6f0f3; --muted:#9bb0b9; --sky1:#274b66; --sky2:#4d7e94;
+  --pipe:#2f7d3b; --pipeDark:#1f5528; --ground:#8a7a4e; --groundTop:#4f8a31; --bird:#f2bb2c; --beak:#e46e26;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0}
+body{background:var(--page);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  -webkit-user-select:none;user-select:none;touch-action:manipulation;overflow:hidden}
+canvas{display:block;width:min(92vw,380px);aspect-ratio:2/3;max-height:78vh;border-radius:14px;
+  box-shadow:0 8px 28px rgba(0,0,0,.25);cursor:pointer;outline:none}
+canvas:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+p{margin:0;font-size:.95rem;color:var(--muted);text-align:center;padding:0 12px}
+</style>
+</head>
+<body>
+<canvas id="c" width="400" height="600" tabindex="0" aria-label="Flappy Bird game. Press space or tap to flap."></canvas>
+<p>Tap, click, or press Space to flap. Fly through the gaps.</p>
+<script>
+(function(){
+  var cv=document.getElementById('c'), ctx=cv.getContext('2d');
+  var W=400,H=600,GROUND=60,GAP=150,PIPE_W=62,SPEED=2.4,GRAV=0.42,FLAP=-7.2;
+  var best=0;
+  try{best=parseInt(localStorage.getItem('flappy-best'))||0}catch(e){}
+  var state='ready',bird,pipes,score,frame,flash=0,clouds=[],groundX=0;
+
+  function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+  for(var i=0;i<4;i++)clouds.push({x:Math.random()*W,y:40+Math.random()*220,s:.6+Math.random()*.8});
+
+  function reset(){
+    bird={x:110,y:H/2-40,v:0,r:15,rot:0};
+    pipes=[];score=0;frame=0;
+    addPipe(W+60);addPipe(W+60+210);
+  }
+  function addPipe(x){
+    var min=70,max=H-GROUND-GAP-70;
+    pipes.push({x:x,top:min+Math.random()*(max-min),passed:false});
+  }
+  function flap(){
+    if(state==='ready'){state='play';bird.v=FLAP}
+    else if(state==='play'){bird.v=FLAP}
+    else if(state==='over'&&flash<=0&&frame>30){reset();state='ready'}
+  }
+  function die(){
+    if(state!=='play')return;
+    state='over';flash=1;frame=0;
+    if(score>best){best=score;try{localStorage.setItem('flappy-best',best)}catch(e){}}
+  }
+
+  function update(){
+    frame++;
+    clouds.forEach(function(c){c.x-=.2*c.s;if(c.x<-80)c.x=W+60});
+    if(state==='ready'){bird.y=H/2-40+Math.sin(frame/12)*8;groundX=(groundX-SPEED)%24;return}
+    if(state==='play'){
+      groundX=(groundX-SPEED)%24;
+      bird.v+=GRAV;bird.y+=bird.v;
+      bird.rot=Math.max(-.45,Math.min(1.2,bird.v/10));
+      pipes.forEach(function(p){p.x-=SPEED});
+      if(pipes[0].x<-PIPE_W){pipes.shift();addPipe(pipes[pipes.length-1].x+210)}
+      pipes.forEach(function(p){
+        if(!p.passed&&p.x+PIPE_W<bird.x-bird.r){p.passed=true;score++}
+        if(bird.x+bird.r-3>p.x&&bird.x-bird.r+3<p.x+PIPE_W){
+          if(bird.y-bird.r+3<p.top||bird.y+bird.r-3>p.top+GAP)die();
+        }
+      });
+      if(bird.y+bird.r>H-GROUND){bird.y=H-GROUND-bird.r;die()}
+      if(bird.y-bird.r<-40){bird.y=-40+bird.r;bird.v=0}
+    } else if(state==='over'){
+      if(flash>0)flash-=.06;
+      if(bird.y+bird.r<H-GROUND){bird.v+=GRAV;bird.y+=bird.v;bird.rot=Math.min(1.5,bird.rot+.1);
+        if(bird.y+bird.r>H-GROUND)bird.y=H-GROUND-bird.r}
+    }
+  }
+
+  function pipe(p){
+    var pc=css('--pipe'),pd=css('--pipeDark'),cap=26;
+    ctx.fillStyle=pc;
+    ctx.fillRect(p.x,0,PIPE_W,p.top);
+    ctx.fillRect(p.x,p.top+GAP,PIPE_W,H-GROUND-p.top-GAP);
+    ctx.fillStyle=pd;
+    ctx.fillRect(p.x-4,p.top-cap,PIPE_W+8,cap);
+    ctx.fillRect(p.x-4,p.top+GAP,PIPE_W+8,cap);
+    ctx.fillStyle='rgba(255,255,255,.18)';
+    ctx.fillRect(p.x+8,0,7,p.top-cap);
+    ctx.fillRect(p.x+8,p.top+GAP+cap,7,H-GROUND-p.top-GAP-cap);
+  }
+
+  function drawBird(){
+    ctx.save();ctx.translate(bird.x,bird.y);ctx.rotate(bird.rot);
+    ctx.fillStyle=css('--bird');ctx.beginPath();ctx.ellipse(0,0,bird.r+2,bird.r,0,0,7);ctx.fill();
+    var wing=state==='play'?Math.sin(frame/2.5)*5:Math.sin(frame/6)*3;
+    ctx.fillStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.ellipse(-4,3+wing/2,8,5,-.3,0,7);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(7,-5,5.5,0,7);ctx.fill();
+    ctx.fillStyle='#222';ctx.beginPath();ctx.arc(9,-5,2.4,0,7);ctx.fill();
+    ctx.fillStyle=css('--beak');ctx.beginPath();ctx.moveTo(12,1);ctx.lineTo(23,5);ctx.lineTo(12,10);ctx.closePath();ctx.fill();
+    ctx.restore();
+  }
+
+  function text(t,x,y,size,stroke){
+    ctx.font='bold '+size+'px "Trebuchet MS","Segoe UI",sans-serif';ctx.textAlign='center';
+    ctx.lineWidth=size/6;ctx.strokeStyle=stroke||'rgba(0,0,0,.55)';ctx.lineJoin='round';
+    ctx.strokeText(t,x,y);ctx.fillStyle='#fff';ctx.fillText(t,x,y);
+  }
+
+  function draw(){
+    var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,css('--sky1'));g.addColorStop(1,css('--sky2'));
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='rgba(255,255,255,.55)';
+    clouds.forEach(function(c){
+      ctx.beginPath();ctx.ellipse(c.x,c.y,34*c.s,12*c.s,0,0,7);ctx.ellipse(c.x+20*c.s,c.y-8*c.s,22*c.s,12*c.s,0,0,7);ctx.fill();
+    });
+    pipes.forEach(pipe);
+    ctx.fillStyle=css('--ground');ctx.fillRect(0,H-GROUND,W,GROUND);
+    ctx.fillStyle=css('--groundTop');ctx.fillRect(0,H-GROUND,W,12);
+    ctx.fillStyle='rgba(0,0,0,.1)';
+    for(var x=groundX;x<W;x+=24)ctx.fillRect(x,H-GROUND+12,12,6);
+    drawBird();
+
+    if(state==='play')text(score,W/2,90,52);
+    if(state==='ready'){
+      text('Flappy Bird',W/2,170,44);
+      text('Tap to start',W/2,H-GROUND-30,24);
+    }
+    if(state==='over'){
+      text('Game over',W/2,190,44);
+      ctx.fillStyle='rgba(255,255,255,.92)';
+      ctx.beginPath();ctx.roundRect?ctx.roundRect(W/2-100,215,200,110,14):ctx.rect(W/2-100,215,200,110);ctx.fill();
+      ctx.fillStyle='#23323a';ctx.textAlign='center';
+      ctx.font='16px "Trebuchet MS",sans-serif';ctx.fillText('Score',W/2-50,248);ctx.fillText('Best',W/2+50,248);
+      ctx.font='bold 38px "Trebuchet MS",sans-serif';ctx.fillText(score,W/2-50,292);ctx.fillText(best,W/2+50,292);
+      if(flash<=0&&frame>30)text('Tap to play again',W/2,375,22);
+    }
+    if(flash>0){ctx.fillStyle='rgba(255,255,255,'+Math.max(0,flash)+')';ctx.fillRect(0,0,W,H)}
+  }
+
+  function loop(){update();draw();requestAnimationFrame(loop)}
+
+  cv.addEventListener('pointerdown',function(e){e.preventDefault();cv.focus();flap()});
+  window.addEventListener('keydown',function(e){
+    if(e.code==='Space'||e.code==='ArrowUp'||e.key==='w'){e.preventDefault();if(!e.repeat)flap()}
+  });
+  reset();loop();
+})();
+</script>
+</body>
+</html>
